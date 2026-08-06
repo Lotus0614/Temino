@@ -1,0 +1,56 @@
+# Node / pnpm
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/
+# Frontend build output
+dist/
+.vite/
+coverage/
+# Rust / Tauri build output
+target/
+src-tauri/target/
+src-tauri/gen/
+# Runtime and debug logs
+*.log
+logs/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+# Environment variables
+.env
+.env.*
+!.env.example
+# Temporary files
+tmp/
+temp/
+.cache/
+*.tmp
+*.swp
+*.swo
+*~
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+# Windows
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+# IDE
+.idea/
+.vscode/
+*.code-workspace
+# Local AI/tool configuration
+.claude/settings.local.json
+.codex/
+# Local test output
+test-results/
+playwright-report/
+# Signing secrets
+*.p12
+*.pfx
+*.key
+private-keys/
+certs/
