@@ -4,6 +4,14 @@ Temino 是一个用 Go + [MyGo](https://github.com/egoist/mygo) 原生 UI 写的
 
 这是对旧版 Tauri + React 实现的完整重写：去掉 Rust、React、WebView 和前端构建链，只保留一个几 MB 的 Go 单文件程序，界面由 MyGo 在 GPU 上直接绘制。
 
+## 下载
+
+Windows x64 安装包见 [Releases](https://github.com/Lotus0614/Temino/releases/latest)。
+
+> 安装包未签名，首次运行时 Windows SmartScreen 可能提示“未知发布者”。
+
+旧 Tauri 实现保留在 [`legacy-tauri`](https://github.com/Lotus0614/Temino/tree/legacy-tauri) 分支。
+
 ## 功能
 
 - **应用管理**：新建 / 编辑 / 删除，Shell 脚本与结构化命令两种启动方式
