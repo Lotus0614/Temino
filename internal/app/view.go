@@ -147,15 +147,10 @@ func (a *App) sidebar(c *ui.Context) {
 		for i := range a.apps {
 			app := a.apps[i]
 			state := a.stateOf(app.ID)
-			extra := ""
-			if app.Web.Port > 0 {
-				extra = ":" + strconv.Itoa(app.Web.Port)
-			}
 			items = append(items, display.ListItem{
 				Key:         app.ID,
 				Label:       app.Name,
-				Description: statusLabel(state),
-				Extra:       extra,
+				Description: listStatus(state, app),
 				Avatar: func() {
 					ui.Box(c).Size(8, 8).Radius(4).Background(statusColor(tk, state.Status))
 				},

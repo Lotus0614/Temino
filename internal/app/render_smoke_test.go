@@ -73,6 +73,20 @@ func TestRenderScreenshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	hoverPath := filepath.Join(filepath.Dir(target), "screen-hover.png")
+	if rect, ok := tt.Find("astrbot"); ok {
+		tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+		tt.Frame()
+		hoverFile, err := os.Create(hoverPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer hoverFile.Close()
+		if err := png.Encode(hoverFile, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	a.openEdit(a.apps[0])
 	tt2 := ui.NewTester(a.View, 1200, 800)
 	tt2.Advance(500 * time.Millisecond)
@@ -111,5 +125,5 @@ func TestRenderScreenshot(t *testing.T) {
 	if err := png.Encode(darkFile, tt4.Image()); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("wrote %s, %s, %s and %s", target, modalPath, narrowPath, darkPath)
+	t.Logf("wrote %s, %s, %s, %s and %s", target, hoverPath, modalPath, narrowPath, darkPath)
 }

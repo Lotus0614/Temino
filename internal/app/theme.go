@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/display"
@@ -47,6 +48,19 @@ func statusTagColor(status models.Status) display.TagColor {
 	default:
 		return display.TagGray
 	}
+}
+
+// listStatus is the line under an app's name: its state and port, without
+// the PID that the detail header already shows.
+func listStatus(state models.ProcessState, app models.AppConfig) string {
+	text := statusLabel(state)
+	if i := strings.Index(text, " · PID "); i >= 0 {
+		text = text[:i]
+	}
+	if app.Web.Port > 0 {
+		text += " · :" + strconv.Itoa(app.Web.Port)
+	}
+	return text
 }
 
 func statusLabel(state models.ProcessState) string {
