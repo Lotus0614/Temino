@@ -29,6 +29,7 @@ Screenshots without a display: `TEMINO_SHOT=<png path> go test ./internal/app -r
 - Logs are kept twice on purpose: the manager's ring (source of truth, also written to disk) and the window's `[]logRow` (prepared for rendering/filtering). `appendLogs` applies `replaceLast` for `\r` progress lines and trims to 10k.
 - Platform code is isolated in `internal/proc` with `_windows.go` / `_other.go` build tags. Any new OS needs those files only.
 - Configuration is version 2 (`internal/store`), written atomically with `SetEscapeHTML(false)` so Chinese names and `<`/`&` survive. Never write the old `~/.temino/apps.json`; it is read once by the importer.
+- Data lives in `<install dir>\data` when the installer's `portable` marker exists, otherwise `%AppData%\Temino` (dev builds). `--data-dir` and `TEMINO_DATA_DIR` override it; resolve through `store.DefaultRoot` rather than hard-coding a directory. `store.Migrate` copies an existing AppData configuration into a new portable directory on first run.
 - UI text is Chinese, centralized in the view files. Keep messages short.
 - Keep MyGo at the version pinned in `go.mod`; v0.10.0 has no `SplitLimits`/`SplitGap`/`SplitSecond` even though the docs mention them.
 

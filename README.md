@@ -18,18 +18,24 @@ Temino 是一个用 Go + [MyGo](https://github.com/egoist/mygo) 原生 UI 写的
 
 ## 数据位置
 
-| 平台 | 目录 |
-|---|---|
-| Windows | `%AppData%\Temino\` |
-| macOS | `~/Library/Application Support/Temino/` |
-| Linux | `$XDG_CONFIG_HOME/Temino/` 或 `~/.config/Temino/` |
+安装后的 Temino 默认把数据放在**安装目录下的 `data`**（安装器会在安装目录创建 `portable` 标记）：
 
+```text
+<安装目录>\data\
+  config.json         # 配置（version 2）
+  runtime.json        # 本会话启动的进程记录
+  logs\{appId}\*.log  # 每次运行的输出
+  window-state.json   # 窗口位置和大小（MyGo 维护）
 ```
-config.json         # 配置（version 2）
-runtime.json        # 本会话启动的进程记录
-logs/{appId}/*.log  # 每次运行的输出
-window-state.json   # 窗口位置和大小（MyGo 维护）
-```
+
+- 例如装到 `%LOCALAPPDATA%\Programs\Temino`，数据就是 `%LOCALAPPDATA%\Programs\Temino\data`
+- 开发运行（`go tool mygo dev`）或没有 `portable` 标记时，回退到系统配置目录：
+  - Windows：`%AppData%\Temino`
+  - macOS：`~/Library/Application Support/Temino`
+  - Linux：`$XDG_CONFIG_HOME/Temino` 或 `~/.config/Temino`
+- 可用 `--data-dir <目录>` 或环境变量 `TEMINO_DATA_DIR` 强制指定
+- 首次切换到新目录时，会把 `%AppData%\Temino` 里的配置和日志复制过去，旧文件保留作备份
+- 卸载时数据先移到安装目录旁边的 `TeminoData`（`<安装目录>\..\TeminoData`），再删除安装目录；重新装到同一父目录会自动继续使用它
 
 `config.json` 示例：
 

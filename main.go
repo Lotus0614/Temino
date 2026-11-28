@@ -2,8 +2,11 @@ package main
 
 import (
 	_ "embed"
+	"errors"
 	"log"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -28,13 +31,27 @@ func main() {
 	mygo.App.SetName("Temino")
 	mygo.App.SetVersion("0.1.0")
 
-	paths, err := store.Discover()
+	root, err := resolveDataDir(os.Args[1:])
+	if err != nil {
+		log.Fatal(err)
+	}
+	paths, err := store.Discover(root)
 	if err != nil {
 		log.Fatal(err)
 	}
 	if err := paths.Ensure(); err != nil {
 		log.Fatal(err)
 	}
+	// A data directory beside the app is new: bring the apps configured in
+	// the old AppData folder along, leaving the old files as a backup.
+	if legacy, legacyErr := store.LegacyRoot(); legacyErr == nil {
+		if err := store.Migrate(legacy, paths.Root); err != nil {
+			log.Println("迁移旧配置失败:", err)
+		}
+	}
+	// Window positions live beside the configuration, not in AppData.
+	mygo.App.SetPath(mygo.PathUserData, paths.Root)
+
 	config, err := store.Load(paths.Config)
 	if err != nil {
 		log.Fatal(err)
@@ -92,4 +109,24 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// resolveDataDir reads --data-dir, then TEMINO_DATA_DIR, then the layout
+// beside the executable (see store.DefaultRoot).
+func resolveDataDir(args []string) (string, error) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--data-dir" || arg == "-data-dir":
+			if i+1 >= len(args) {
+				return "", errors.New("--data-dir 需要一个目录")
+			}
+			return filepath.Abs(args[i+1])
+		case strings.HasPrefix(arg, "--data-dir="):
+			return filepath.Abs(strings.TrimPrefix(arg, "--data-dir="))
+		case strings.HasPrefix(arg, "-data-dir="):
+			return filepath.Abs(strings.TrimPrefix(arg, "-data-dir="))
+		}
+	}
+	return store.DefaultRoot()
 }
