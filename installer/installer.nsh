@@ -7,6 +7,14 @@
 ; <install dir>\data instead of %APPDATA%\Temino.
 
 !macro customInstall
+  ; An upgrade runs the previous uninstaller, which moved the data beside
+  ; the install folder; put it back inside so the app keeps its portable
+  ; layout across updates.
+  IfFileExists "$INSTDIR\..\TeminoData\*.*" 0 temino_data_restored
+  RMDir /r "$INSTDIR\data"
+  Rename "$INSTDIR\..\TeminoData" "$INSTDIR\data"
+  temino_data_restored:
+
   CreateShortCut "$DESKTOP\Temino.lnk" "$INSTDIR\Temino.exe"
   FileOpen $0 "$INSTDIR\portable" w
   FileClose $0

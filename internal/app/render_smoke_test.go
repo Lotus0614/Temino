@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -61,6 +62,7 @@ func TestRenderScreenshot(t *testing.T) {
 	})
 
 	tt := ui.NewTester(a.View, 1200, 800)
+	tt.Advance(500 * time.Millisecond)
 	img := tt.Image()
 	file, err := os.Create(target)
 	if err != nil {
@@ -73,6 +75,7 @@ func TestRenderScreenshot(t *testing.T) {
 
 	a.openEdit(a.apps[0])
 	tt2 := ui.NewTester(a.View, 1200, 800)
+	tt2.Advance(500 * time.Millisecond)
 	modalPath := filepath.Join(filepath.Dir(target), "screen-modal.png")
 	modalFile, err := os.Create(modalPath)
 	if err != nil {
@@ -85,6 +88,7 @@ func TestRenderScreenshot(t *testing.T) {
 
 	a.closeEditor()
 	tt3 := ui.NewTester(a.View, 900, 600)
+	tt3.Advance(500 * time.Millisecond)
 	narrowPath := filepath.Join(filepath.Dir(target), "screen-narrow.png")
 	narrowFile, err := os.Create(narrowPath)
 	if err != nil {
@@ -94,5 +98,18 @@ func TestRenderScreenshot(t *testing.T) {
 	if err := png.Encode(narrowFile, tt3.Image()); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("wrote %s, %s and %s", target, modalPath, narrowPath)
+
+	tt4 := ui.NewTester(a.View, 1200, 800)
+	tt4.SetDark(true)
+	tt4.Advance(500 * time.Millisecond)
+	darkPath := filepath.Join(filepath.Dir(target), "screen-dark.png")
+	darkFile, err := os.Create(darkPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer darkFile.Close()
+	if err := png.Encode(darkFile, tt4.Image()); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("wrote %s, %s, %s and %s", target, modalPath, narrowPath, darkPath)
 }

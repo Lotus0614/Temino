@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/feedback"
 
 	"temino/internal/models"
 	"temino/internal/proc"
@@ -24,7 +25,6 @@ type App struct {
 	paths store.Paths
 	store *store.Store
 	mgr   *proc.Manager
-	theme *ui.Theme
 
 	apps   []models.AppConfig
 	states map[string]models.ProcessState
@@ -32,6 +32,7 @@ type App struct {
 	selectedID   string
 	selectedRow  int
 	sidebarWidth float32
+	sidebarOpen  bool
 	list         ui.ListState
 
 	search      string
@@ -54,11 +55,12 @@ type App struct {
 	confirmDelete bool
 	deleteID      string
 
-	legacyOpen  bool
-	legacyPath  string
-	legacyCount int
+	legacyOpen     bool
+	legacyAnswered bool
+	legacyPath     string
+	legacyCount    int
 
-	toasts        []ui.Toast
+	toasts        []feedback.ToastProps
 	autostart     bool
 	autostartBusy bool
 
@@ -74,10 +76,10 @@ func New(paths store.Paths, st *store.Store, mgr *proc.Manager) *App {
 		paths:        paths,
 		store:        st,
 		mgr:          mgr,
-		theme:        newTheme(),
 		states:       map[string]models.ProcessState{},
 		selectedRow:  -1,
 		sidebarWidth: 300,
+		sidebarOpen:  true,
 		autoScroll:   true,
 		stopTick:     make(chan struct{}),
 	}
@@ -262,7 +264,18 @@ func (a *App) stateOf(id string) models.ProcessState {
 
 // toast shows a message. It must run on the UI thread.
 func (a *App) toast(kind, message string) {
-	a.toasts = append(a.toasts, ui.Toast{Title: message, Type: kind})
+	toast := feedback.ToastProps{Title: message}
+	switch kind {
+	case "success":
+		toast.Type = feedback.ToastSuccess
+	case "error":
+		toast.Type = feedback.ToastError
+	case "warning":
+		toast.Type = feedback.ToastWarning
+	default:
+		toast.Type = feedback.ToastInfo
+	}
+	a.toasts = append(a.toasts, toast)
 	if a.win != nil {
 		// Called from a click handler inside the view: ask for the frame
 		// that consumes the toast.
@@ -300,6 +313,14 @@ func (a *App) toggleLogging(id string, enabled bool) {
 		a.win.Update(func() {
 			if err != nil {
 				a.toast("error", err.Error())
+				if current, ok := a.store.Get(id); ok {
+					for i := range a.apps {
+						if a.apps[i].ID == id {
+							a.apps[i] = current
+							break
+						}
+					}
+				}
 				return
 			}
 			for i := range a.apps {
@@ -310,6 +331,17 @@ func (a *App) toggleLogging(id string, enabled bool) {
 			}
 		})
 	}()
+}
+
+// setLogging updates the switch at once, then persists the change.
+func (a *App) setLogging(app models.AppConfig, enabled bool) {
+	for i := range a.apps {
+		if a.apps[i].ID == app.ID {
+			a.apps[i].Logging = enabled
+			break
+		}
+	}
+	a.toggleLogging(app.ID, enabled)
 }
 
 func (a *App) clearLogs(id string) {
@@ -489,6 +521,9 @@ func (a *App) composeDraft() (models.AppConfig, error) {
 }
 
 func (a *App) saveDraft() {
+	if a.saving {
+		return
+	}
 	app, err := a.composeDraft()
 	if err != nil {
 		a.draftErr = err.Error()
@@ -592,6 +627,7 @@ func (a *App) detectLegacy() {
 func (a *App) importLegacy() {
 	path := a.legacyPath
 	a.legacyOpen = false
+	a.legacyAnswered = true
 	go func() {
 		apps, err := store.ImportLegacy(path)
 		added := 0
@@ -615,6 +651,7 @@ func (a *App) importLegacy() {
 
 func (a *App) skipLegacy() {
 	a.legacyOpen = false
+	a.legacyAnswered = true
 	_ = os.WriteFile(a.paths.ImportMarker(), []byte(time.Now().Format(time.RFC3339)), 0o644)
 }
 

@@ -7,6 +7,7 @@ Temino 是一个用 Go + [MyGo](https://github.com/egoist/mygo) 原生 UI 写的
 ## 功能
 
 - **应用管理**：新建 / 编辑 / 删除，Shell 脚本与结构化命令两种启动方式
+- **Lobe UI 界面**：使用 Lobe MyGo 组件库，跟随系统亮/暗色，侧栏可拖拽宽度、可折叠
 - **进程控制**：启动、停止；Windows 用 Job Object 管理整棵进程树，关闭 Temino 或崩溃时子进程会被系统一起回收
 - **实时日志**：stdout / stderr 分流，`\r` 进度条覆盖上一行，默认保留最近 1 万行
 - **日志搜索**：按关键词过滤并显示匹配数量
@@ -131,13 +132,13 @@ internal/proc/              # 进程管理
   path_other.go
   port_windows.go           #   netstat 解析
   port_other.go             #   lsof / fuser
-internal/app/               # 原生界面
-  view.go                   #   根布局、标题栏、侧栏
-  detail.go                 #   详情、信息卡、警告
+internal/app/               # 原生界面（Lobe MyGo 组件）
+  view.go                   #   根布局、标题栏、侧栏、内容卡片
+  detail.go                 #   详情、状态标签、信息卡、警告
   terminal.go               #   日志列表、搜索、工具栏
   dialogs.go                #   新建/编辑、删除确认、旧版导入
   logfmt.go                 #   ANSI 清理、时间/级别解析、过滤
-  theme.go / icons.go
+  theme.go                  #   Lobe 设计令牌与状态颜色
 resources/                  # 托盘与窗口图标
 ```
 

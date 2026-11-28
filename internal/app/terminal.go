@@ -4,66 +4,93 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/action"
+	"github.com/lobehub/lobe-mygo/pkg/choice"
+	"github.com/lobehub/lobe-mygo/pkg/display"
+	"github.com/lobehub/lobe-mygo/pkg/field"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
+	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"temino/internal/models"
 )
 
 func (a *App) terminal(c *ui.Context, app models.AppConfig, state models.ProcessState) {
-	t := c.Theme()
 	width, _ := c.Size()
-	available := width - a.sidebarWidth - 41
-	compact := available < 720
-	searchWidth := float32(300)
+	available := width - a.sidebarWidth - 40
+	compact := available < 700
+	searchWidth := float32(260)
 	if compact {
-		searchWidth = 220
+		searchWidth = 180
 	}
 
-	ui.Column(c).Grow(1).FillWidth().Gap(8).Children(func() {
+	ui.Column(c).Grow(1).Basis(0).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.SearchField(c, &a.search).
-				Width(searchWidth).
-				Label("搜索终端输出").
-				Placeholder("搜索终端输出").
-				Changed() {
+			search := field.SearchBar(c, &a.search, field.SearchBarProps{
+				Placeholder: "搜索终端输出",
+				ShortKey:    "mod+f",
+				Size:        theme.Small,
+			}).Width(searchWidth)
+			if search.Changed() {
 				a.searchChanged()
 			}
 			if a.search != "" {
-				ui.Text(c, strconv.Itoa(len(a.visible))+" 条匹配").FontSize(11).TextColor(t.TextMuted)
+				display.Text(c, strconv.Itoa(len(a.visible))+" 条匹配", display.TextProps{
+					Type: display.TextSecondary, FontSize: 12,
+				})
 			}
 
 			ui.Box(c).Grow(1)
 
 			if len(a.rows) > 0 && !a.logList.AtEnd() {
-				ui.Button(c, "跳到最新").OnClick(func() {
-					a.autoScroll = true
-					a.logList.ScrollToEnd()
-				})
+				if compact {
+					action.ActionIcon(c, lucide.ArrowDown(), action.ActionIconProps{
+						Size: theme.Small, Title: "跳到最新",
+					}).OnClick(func() {
+						a.autoScroll = true
+						a.logList.ScrollToEnd()
+					})
+				} else {
+					action.Button(c, "跳到最新", action.ButtonProps{Variant: action.Text, Size: theme.Small}).
+						OnClick(func() {
+							a.autoScroll = true
+							a.logList.ScrollToEnd()
+						})
+				}
 			}
-			iconButton(c, iconCopy, "复制全部", "复制全部", len(a.rows) == 0, a.copyLogs)
-			iconButton(c, iconBan, "清屏", "清屏", len(a.rows) == 0, func() {
-				a.clearLogs(app.ID)
-			})
+
+			action.ActionIcon(c, lucide.Copy(), action.ActionIconProps{
+				Size: theme.Small, Title: "复制全部",
+			}).Disabled(len(a.rows) == 0).OnClick(a.copyLogs)
+			action.ActionIcon(c, lucide.Eraser(), action.ActionIconProps{
+				Size: theme.Small, Title: "清屏",
+			}).Disabled(len(a.rows) == 0).OnClick(func() { a.clearLogs(app.ID) })
 
 			auto := a.autoScroll
-			ui.Switch(c, &auto).Tooltip("自动滚动")
-			a.autoScroll = auto
-			if !compact {
-				ui.Text(c, "自动滚动").FontSize(11).TextColor(t.TextMuted)
+			if compact {
+				if action.ActionIcon(c, lucide.ArrowDownToLine(), action.ActionIconProps{
+					Size: theme.Small, Title: "自动滚动", Active: a.autoScroll,
+				}).Clicked() {
+					a.autoScroll = !a.autoScroll
+				}
+			} else {
+				choice.Switch(c, &auto, choice.SwitchProps{Size: theme.Small}).Tooltip("自动滚动")
+				a.autoScroll = auto
+				display.Text(c, "自动滚动", display.TextProps{Type: display.TextSecondary, FontSize: 12})
 			}
 
 			logging := app.Logging
-			saveLogs := ui.Switch(c, &logging).Tooltip("保存日志")
-			if saveLogs.Changed() && logging != app.Logging {
-				for i := range a.apps {
-					if a.apps[i].ID == app.ID {
-						a.apps[i].Logging = logging
-						break
-					}
+			if compact {
+				if action.ActionIcon(c, lucide.Save(), action.ActionIconProps{
+					Size: theme.Small, Title: "保存日志", Active: app.Logging,
+				}).Clicked() {
+					a.setLogging(app, !app.Logging)
 				}
-				a.toggleLogging(app.ID, logging)
-			}
-			if !compact {
-				ui.Text(c, "保存日志").FontSize(11).TextColor(t.TextMuted)
+			} else {
+				saveLogs := choice.Switch(c, &logging, choice.SwitchProps{Size: theme.Small}).Tooltip("保存日志")
+				if saveLogs.Changed() && logging != app.Logging {
+					a.setLogging(app, logging)
+				}
+				display.Text(c, "保存日志", display.TextProps{Type: display.TextSecondary, FontSize: 12})
 			}
 		})
 
@@ -72,13 +99,15 @@ func (a *App) terminal(c *ui.Context, app models.AppConfig, state models.Process
 }
 
 func (a *App) logView(c *ui.Context, state models.ProcessState) {
-	t := c.Theme()
+	tk := theme.TokensOf(c)
+
 	box := ui.Box(c).
 		Grow(1).
+		Basis(0).
 		FillWidth().
-		Background(ui.Hex("#070910")).
-		Border(1, t.Border).
-		Radius(8).
+		Background(tk.BgBase).
+		Border(1, tk.FillBorder()).
+		Radius(tk.BorderRadiusLG).
 		Clip()
 	box.Children(func() {
 		a.logList.Key = func(i int) any {
@@ -99,8 +128,12 @@ func (a *App) logView(c *ui.Context, state models.ProcessState) {
 		list.Rows(func(row ui.ListRow) { a.logRowView(row) })
 		list.Children(func() {
 			if len(a.visible) == 0 {
-				ui.Column(c).Fill().Center().Children(func() {
-					ui.Text(c, a.emptyLogText(state)).FontSize(12).TextColor(t.TextMuted)
+				ui.Column(c).Fill().Center().Padding(24).Children(func() {
+					display.Empty(c, display.EmptyProps{
+						Icon:        lucide.Terminal(),
+						Title:       a.emptyLogText(state),
+						Description: "启动应用后，输出会实时显示在这里。",
+					})
 				})
 			}
 		})
@@ -117,26 +150,26 @@ func (a *App) logRowView(row ui.ListRow) {
 	}
 	line := a.rows[a.visible[row.Index]]
 	c := row.Context
-	t := c.Theme()
+	tk := theme.TokensOf(c)
 
 	background := ui.Transparent
 	if row.Hovered() {
-		background = ui.RGBA(255, 255, 255, 0.04)
+		background = tk.FillQuaternary
 	}
 
 	ui.Row(c).FillWidth().Padding(3, 10).Gap(10).Background(background).Children(func() {
 		if line.clock != "" {
-			ui.Text(c, line.clock).Font(monoFont).FontSize(11).TextColor(t.TextMuted).Width(58)
+			ui.Text(c, line.clock).Font(monoFont).FontSize(11).TextColor(tk.TextTertiary).Width(58)
 		}
 		if line.level != "" {
-			ui.Text(c, line.level).Font(monoFont).FontSize(11).Bold().
-				TextColor(levelColor(line, t)).Width(50)
+			ui.Text(c, line.level).Font(monoFont).FontSize(11).FontWeight(600).
+				TextColor(levelColor(line, tk)).Width(50)
 		}
 		ui.Text(c, line.text).
 			Font(monoFont).
 			FontSize(12).
 			LineHeight(1.35).
-			TextColor(logTextColor(line, t)).
+			TextColor(logTextColor(line, tk)).
 			Grow(1).
 			Selectable()
 	})
@@ -152,31 +185,31 @@ func (a *App) emptyLogText(state models.ProcessState) string {
 	return "终端输出将在此显示"
 }
 
-func logTextColor(line logRow, t *ui.Theme) ui.Color {
+func logTextColor(line logRow, tk *theme.Tokens) ui.Color {
 	switch line.stream {
 	case models.StreamStderr:
-		return colorDanger
+		return tk.Error
 	case models.StreamSystem:
-		return colorWarning
+		return tk.Warning
 	default:
-		return t.Text
+		return tk.Text
 	}
 }
 
-func levelColor(line logRow, t *ui.Theme) ui.Color {
+func levelColor(line logRow, tk *theme.Tokens) ui.Color {
 	if line.stream == models.StreamStderr || line.level == "ERROR" || line.level == "FATAL" {
-		return colorDanger
+		return tk.Error
 	}
 	switch line.level {
 	case "WARN", "WARNING":
-		return colorWarning
+		return tk.Warning
 	case "OK", "DONE":
-		return colorSuccess
+		return tk.Success
 	case "INFO":
-		return colorInfo
+		return tk.Info
 	case "":
-		return t.Text
+		return tk.Text
 	default:
-		return t.TextMuted
+		return tk.TextTertiary
 	}
 }

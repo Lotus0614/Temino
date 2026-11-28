@@ -54,7 +54,7 @@ func TestEmptyStateAndEditor(t *testing.T) {
 	if !tt.HasText("暂无应用") {
 		t.Errorf("empty sidebar missing: %q", tt.Texts())
 	}
-	if !tt.HasText("选择或创建一个应用开始") {
+	if !tt.HasText("还没有选择应用") {
 		t.Errorf("empty detail missing: %q", tt.Texts())
 	}
 

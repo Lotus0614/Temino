@@ -3,195 +3,251 @@ package app
 import (
 	"strconv"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/action"
+	"github.com/lobehub/lobe-mygo/pkg/choice"
+	"github.com/lobehub/lobe-mygo/pkg/display"
+	"github.com/lobehub/lobe-mygo/pkg/feedback"
+	"github.com/lobehub/lobe-mygo/pkg/layout"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
+	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"temino/internal/models"
 )
 
 // View builds the whole window for one frame.
 func (a *App) View(c *ui.Context) {
-	c.SetTheme(a.theme)
+	theme.Apply(c)
+	tk := theme.TokensOf(c)
+
 	for _, toast := range a.toasts {
-		c.AddToast(toast)
+		feedback.ShowToast(c, toast)
 	}
 	a.toasts = nil
 
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
+	page := ui.Column(c).Fill()
+	if !c.Vibrancy() {
+		page.Background(tk.BgLayout)
+	}
+	page.Children(func() {
 		a.titleBar(c)
-		ui.Split(c, &a.sidebarWidth, func() { a.sidebar(c) }, func() { a.detail(c) }).
-			Grow(1).
-			SplitReset(300)
+		ui.Row(c).Grow(1).Basis(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			layout.DraggablePanel(c, &a.sidebarWidth, &a.sidebarOpen, layout.DraggablePanelProps{
+				Placement: layout.Left,
+				MinSize:   240,
+				MaxSize:   400,
+				NoBorder:  true,
+				NoToggle:  true,
+			}, func() { a.sidebar(c) })
+			a.content(c)
+		})
+		feedback.ToastHost(c, feedback.ToastHostProps{Placement: feedback.ToastBottomRight})
 	})
 
 	a.editorModal(c)
-	a.deleteAlert(c)
-	a.legacyAlert(c)
+	a.deleteModal(c)
+	a.legacyModal(c)
 }
 
 func (a *App) titleBar(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).
-		Height(36).
-		FillWidth().
-		AlignItems(ui.Center).
-		Background(colorSurface).
-		Children(func() {
-			ui.Row(c).Height(36).Grow(1).AlignItems(ui.Center).Padding(0, 12).DragWindow().Children(func() {
-				ui.Text(c, "Temino").Bold().FontSize(13).TextColor(t.TextMuted)
-			})
+	tk := theme.TokensOf(c)
 
-			ui.Row(c).Height(36).Gap(6).AlignItems(ui.Center).Padding(0, 8).Children(func() {
-				on := a.autostart
-				toggle := ui.Switch(c, &on).Disabled(a.autostartBusy)
-				if toggle.Changed() && on != a.autostart {
-					a.setAutostart(on)
-				}
-				ui.Text(c, "开机自启").FontSize(11).TextColor(t.TextMuted).
-					Tooltip("登录系统后静默启动到托盘")
-			})
-
-			ui.Row(c).Height(36).AlignItems(ui.Center).Children(func() {
-				iconButton(c, iconMin, "最小化", "最小化", false, func() {
-					if a.win != nil {
-						a.win.Minimize()
-					}
-				})
-				iconButton(c, iconMax, "最大化", "最大化 / 还原", false, func() {
-					if a.win == nil {
-						return
-					}
-					if a.win.IsMaximized() {
-						a.win.Unmaximize()
-					} else {
-						a.win.Maximize()
-					}
-				})
-				iconButton(c, iconClose, "关闭", "隐藏到托盘", false, func() {
-					if a.win != nil {
-						a.win.Hide()
-					}
-				})
-			})
-		})
-}
-
-func (a *App) sidebar(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).
-		FillHeight().
-		Padding(10).
-		Gap(10).
-		Background(colorSurface).
-		Children(func() {
-			ui.PrimaryButton(c, "新建应用").OnClick(a.openNew)
-
-			a.list.Key = func(i int) any { return a.apps[i].ID }
-			a.list.Selected = &a.selectedRow
-			a.list.Label = func(i int) string { return a.apps[i].Name }
-
-			// A list paints its chosen row in the theme's accent; a softer
-			// accent here keeps the sidebar calm, as the old window's did.
-			inner := *a.theme
-			inner.Accent = colorAccent.Alpha(0.22)
-			inner.AccentText = a.theme.Text
-			inner.InactiveAccent = colorAccent.Alpha(0.22)
-
-			var list ui.Element
-			ui.Themed(c, &inner).Grow(1).Children(func() {
-				list = ui.List(c, &a.list, len(a.apps)).Fill()
-				list.Rows(func(row ui.ListRow) { a.appRow(row) })
-				list.Children(func() {
-					if len(a.apps) == 0 {
-						ui.Text(c, "暂无应用").FontSize(12).TextColor(t.TextMuted).Center().FillWidth().Padding(24, 0)
-					}
-				})
-			})
-			if list.Changed() && a.selectedRow >= 0 && a.selectedRow < len(a.apps) {
-				a.selectApp(a.apps[a.selectedRow].ID, true)
-			}
-		})
-}
-
-func (a *App) appRow(row ui.ListRow) {
-	app := a.apps[row.Index]
-	state := a.stateOf(app.ID)
-	c := row.Context
-	t := c.Theme()
-
-	background := ui.Transparent
-	if row.Hovered() && !row.Selected() {
-		background = t.SurfaceHover
+	toggle := lucide.PanelLeftClose()
+	if !a.sidebarOpen {
+		toggle = lucide.PanelLeftOpen()
 	}
 
-	ui.Row(c).
-		FillWidth().
-		Padding(8, 10).
-		Gap(8).
-		Radius(8).
-		AlignItems(ui.Center).
-		Background(background).
-		Children(func() {
-			ui.Box(c).Width(8).Height(8).Radius(4).Background(statusColor(t, string(state.Status)))
+	ui.Row(c).Height(38).Shrink(0).Padding(0, 8).Gap(4).AlignItems(ui.Center).Children(func() {
+		if action.ActionIcon(c, toggle, action.ActionIconProps{
+			Size:  theme.Small,
+			Title: "显示 / 隐藏侧栏",
+		}).Clicked() {
+			a.sidebarOpen = !a.sidebarOpen
+		}
 
-			ui.Column(c).Grow(1).Gap(2).Children(func() {
-				ui.Text(c, app.Name).Bold().FontSize(13).MaxLines(1)
-				ui.Text(c, statusLabel(state)).FontSize(10).TextColor(t.TextMuted).MaxLines(1)
-			})
-
-			if state.Status == models.StatusExternal {
-				statusPill(c, "外部", colorWarning, ui.RGBA(255, 184, 107, 0.15))
-			}
-
-			if row.Hovered() || row.Selected() {
-				a.rowActions(c, app, state)
+		ui.Row(c).Height(38).Grow(1).Basis(0).AlignItems(ui.Center).Gap(8).Padding(0, 4).DragWindow().Children(func() {
+			ui.Text(c, "Temino").FontSize(13).FontWeight(600).TextColor(tk.Text)
+			if version := mygo.App.Version(); version != "" {
+				display.Tag(c, "v"+version, display.TagProps{
+					Variant: display.TagBorderless,
+					Color:   display.TagGray,
+					Size:    theme.Small,
+				})
 			}
 		})
-}
 
-func (a *App) rowActions(c *ui.Context, app models.AppConfig, state models.ProcessState) {
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-		if state.Status.Running() {
-			iconButton(c, iconStop, "停止", "停止", state.Status == models.StatusStopping, func() {
-				a.stopApp(app.ID)
-			})
-		} else {
-			iconButton(c, iconPlay, "启动", "启动", state.Status == models.StatusExternal, func() {
-				a.startApp(app.ID)
-			})
+		on := a.autostart
+		toggleAutostart := choice.Switch(c, &on, choice.SwitchProps{Size: theme.Small}).Disabled(a.autostartBusy)
+		if toggleAutostart.Changed() && on != a.autostart {
+			a.setAutostart(on)
 		}
-		iconButton(c, iconEdit, "编辑", "编辑", false, func() { a.openEdit(app) })
-		iconButton(c, iconTrash, "删除", "删除", false, func() { a.askDelete(app.ID) })
+		display.Text(c, "开机自启", display.TextProps{Type: display.TextSecondary, FontSize: 12}).
+			Tooltip("登录系统后静默启动到托盘")
+
+		action.ActionIcon(c, lucide.Minus(), action.ActionIconProps{Size: theme.Small, Title: "最小化"}).
+			OnClick(func() {
+				if a.win != nil {
+					a.win.Minimize()
+				}
+			})
+		action.ActionIcon(c, lucide.Square(), action.ActionIconProps{Size: theme.Small, Title: "最大化 / 还原"}).
+			OnClick(func() {
+				if a.win == nil {
+					return
+				}
+				if a.win.IsMaximized() {
+					a.win.Unmaximize()
+				} else {
+					a.win.Maximize()
+				}
+			})
+		action.ActionIcon(c, lucide.X(), action.ActionIconProps{Size: theme.Small, Title: "隐藏到托盘", Danger: true}).
+			OnClick(func() {
+				if a.win != nil {
+					a.win.Hide()
+				}
+			})
 	})
 }
 
-func statusLabel(state models.ProcessState) string {
-	switch state.Status {
-	case models.StatusStarting:
-		return "启动中"
-	case models.StatusRunning:
-		if state.PID > 0 {
-			return "运行中 · PID " + strconv.Itoa(state.PID)
+func (a *App) sidebar(c *ui.Context) {
+	tk := theme.TokensOf(c)
+
+	ui.Column(c).Fill().Padding(8).Gap(8).Children(func() {
+		ui.Row(c).Height(28).Padding(0, 4).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+			display.Text(c, "应用", display.TextProps{Type: display.TextSecondary, FontSize: 12, Strong: true})
+			display.Tag(c, strconv.Itoa(len(a.apps)), display.TagProps{
+				Variant: display.TagFilled,
+				Color:   display.TagGray,
+				Size:    theme.Small,
+				Round:   true,
+			})
+		})
+
+		create := action.Button(c, "", action.ButtonProps{Variant: action.Primary}).FillWidth()
+		create.Children(func() {
+			ui.Icon(c, lucide.Plus()).FontSize(14)
+			ui.Text(c, "新建应用")
+		})
+		if create.Clicked() {
+			a.openNew()
 		}
-		return "运行中"
-	case models.StatusStopping:
-		return "停止中"
-	case models.StatusExited:
-		if state.ExitCode != nil {
-			return "已退出 (" + strconv.Itoa(*state.ExitCode) + ")"
+
+		if len(a.apps) == 0 {
+			display.Empty(c, display.EmptyProps{
+				Icon:        lucide.Terminal(),
+				Title:       "暂无应用",
+				Description: "新建一个 WebUI 应用开始管理",
+			}).Margin(0, 8)
+			return
 		}
-		return "已退出"
-	case models.StatusFailed:
-		return "启动失败"
-	case models.StatusExternal:
-		return "外部运行"
-	default:
-		return "已停止"
+
+		items := make([]display.ListItem, 0, len(a.apps))
+		for i := range a.apps {
+			app := a.apps[i]
+			state := a.stateOf(app.ID)
+			extra := ""
+			if app.Web.Port > 0 {
+				extra = ":" + strconv.Itoa(app.Web.Port)
+			}
+			items = append(items, display.ListItem{
+				Key:         app.ID,
+				Label:       app.Name,
+				Description: statusLabel(state),
+				Extra:       extra,
+				Avatar: func() {
+					ui.Box(c).Size(8, 8).Radius(4).Background(statusColor(tk, state.Status))
+				},
+				Actions: func() { a.rowActions(c, app, state) },
+			})
+		}
+		chosen := ""
+		layout.ScrollArea(c, layout.ScrollAreaProps{Direction: layout.Vertical}, func() {
+			chosen = display.List(c, display.ListProps{
+				Items:   items,
+				Active:  a.selectedID,
+				Variant: display.ListBorderless,
+			})
+		}).Grow(1).Basis(0)
+		if chosen != "" {
+			a.selectApp(chosen, true)
+		}
+	})
+}
+
+func (a *App) rowActions(c *ui.Context, app models.AppConfig, state models.ProcessState) {
+	if state.Status.Running() {
+		if action.ActionIcon(c, lucide.Square(), action.ActionIconProps{
+			Size: theme.Small, Title: "停止",
+		}).Clicked() {
+			a.stopApp(app.ID)
+		}
+	} else if action.ActionIcon(c, lucide.Play(), action.ActionIconProps{
+		Size: theme.Small, Title: "启动",
+	}).Disabled(state.Status == models.StatusExternal).Clicked() {
+		a.startApp(app.ID)
+	}
+
+	if action.ActionIcon(c, lucide.Pencil(), action.ActionIconProps{
+		Size: theme.Small, Title: "编辑",
+	}).Clicked() {
+		a.openEdit(app)
+	}
+
+	if action.ActionIcon(c, lucide.Trash2(), action.ActionIconProps{
+		Size: theme.Small, Title: "删除", Danger: true,
+	}).Clicked() {
+		a.askDelete(app.ID)
 	}
 }
 
-// statusPill draws a small colored label.
-func statusPill(c *ui.Context, text string, fg, bg ui.Color) {
-	ui.Box(c).Padding(2, 8).Radius(999).Background(bg).Children(func() {
-		ui.Text(c, text).FontSize(10).Bold().TextColor(fg)
+func (a *App) content(c *ui.Context) {
+	tk := theme.TokensOf(c)
+	inset := float32(0)
+	if !a.sidebarOpen {
+		inset = 8
+	}
+	edge := tk.Border
+	if tk.Dark {
+		edge = tk.BorderSecondary
+	}
+
+	card := ui.Column(c).Grow(1).Basis(0).MinWidth(0).
+		Margin(0, 8, 8, inset).
+		Radius(tk.BorderRadiusLG).
+		Background(tk.BgContainer).
+		Border(1, edge).
+		Clip()
+	card.Children(func() {
+		app, ok := a.selectedApp()
+		if !ok {
+			a.emptyDetail(c)
+			return
+		}
+		state := a.stateOf(app.ID)
+		a.detailHeader(c, app, state)
+		layout.Divider(c, layout.DividerProps{})
+		ui.Column(c).Grow(1).Basis(0).Padding(16).Gap(12).Children(func() {
+			a.detailNotices(c, app, state)
+			a.infoCard(c, app)
+			a.terminal(c, app, state)
+		})
+	})
+}
+
+func (a *App) emptyDetail(c *ui.Context) {
+	ui.Column(c).Fill().Center().Padding(24).Children(func() {
+		display.Empty(c, display.EmptyProps{
+			Icon:        lucide.Terminal(),
+			Title:       "还没有选择应用",
+			Description: "从左侧选择一个应用，或新建一个来管理它的启动和日志。",
+			Page:        true,
+			Action: func() {
+				if action.Button(c, "新建应用", action.ButtonProps{Variant: action.Primary}).Clicked() {
+					a.openNew()
+				}
+			},
+		})
 	})
 }

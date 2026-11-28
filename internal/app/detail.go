@@ -1,181 +1,145 @@
 package app
 
 import (
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/action"
+	"github.com/lobehub/lobe-mygo/pkg/display"
+	"github.com/lobehub/lobe-mygo/pkg/feedback"
+	"github.com/lobehub/lobe-mygo/pkg/layout"
+	"github.com/lobehub/lobe-mygo/pkg/lucide"
+	"github.com/lobehub/lobe-mygo/pkg/theme"
 
 	"temino/internal/models"
 )
 
-func (a *App) detail(c *ui.Context) {
-	t := c.Theme()
-	app, ok := a.selectedApp()
-	if !ok {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Text(c, "选择或创建一个应用开始").FontSize(13).TextColor(t.TextMuted)
-		})
-		return
-	}
-	state := a.stateOf(app.ID)
-
-	ui.Column(c).Fill().Padding(20).Gap(12).Children(func() {
-		a.detailHeader(c, app, state)
-		if state.Status == models.StatusExternal {
-			a.notice(c, state.Error, colorWarning, func() { a.killPort(app) })
-		} else if state.Status == models.StatusFailed && state.Error != "" {
-			a.notice(c, state.Error, colorDanger, nil)
-		}
-		a.infoCard(c, app)
-		ui.Divider(c)
-		a.terminal(c, app, state)
-	})
-}
-
 func (a *App) detailHeader(c *ui.Context, app models.AppConfig, state models.ProcessState) {
-	t := c.Theme()
+	tk := theme.TokensOf(c)
 	running := state.Status.Running()
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, app.Name).FontSize(22).Bold().MaxLines(1)
 
-		fg := statusColor(t, string(state.Status))
-		statusPill(c, statusLabel(state), fg, fg.Alpha(0.15))
+	ui.Row(c).Height(56).Shrink(0).Padding(10, 16).Gap(8).AlignItems(ui.Center).Children(func() {
+		display.Text(c, app.Name, display.TextProps{Heading: 4, Rows: 1})
 
+		display.Tag(c, statusLabel(state), display.TagProps{
+			Variant: display.TagFilled,
+			Color:   statusTagColor(state.Status),
+			Size:    theme.Small,
+			Round:   true,
+		})
 		if state.PID > 0 {
-			statusPill(c, "PID "+strconv.Itoa(state.PID), t.TextMuted, ui.RGBA(255, 255, 255, 0.05))
+			display.Tag(c, "PID "+strconv.Itoa(state.PID), display.TagProps{
+				Variant: display.TagBorderless,
+				Color:   display.TagGray,
+				Size:    theme.Small,
+			})
 		}
 
 		ui.Box(c).Grow(1)
 
 		if running {
-			ui.Button(c, "").
-				TextColor(colorDanger).
-				Disabled(state.Status == models.StatusStopping).
-				OnClick(func() { a.stopApp(app.ID) }).
-				Children(func() {
-					ui.Icon(c, iconStop).Width(13).Height(13).TextColor(colorDanger)
-					ui.Text(c, "停止").FontSize(12).TextColor(colorDanger)
-				})
+			stop := action.Button(c, "", action.ButtonProps{Variant: action.Filled}).
+				TextColor(tk.Error).
+				Disabled(state.Status == models.StatusStopping)
+			stop.Children(func() {
+				ui.Icon(c, lucide.Square()).FontSize(13)
+				ui.Text(c, "停止")
+			})
+			stop.OnClick(func() { a.stopApp(app.ID) })
 		} else {
-			ui.PrimaryButton(c, "").
-				Disabled(state.Status == models.StatusExternal).
-				OnClick(func() { a.startApp(app.ID) }).
-				Children(func() {
-					ui.Icon(c, iconPlay).Width(13).Height(13)
-					ui.Text(c, "启动").FontSize(12)
-				})
+			start := action.Button(c, "", action.ButtonProps{Variant: action.Primary}).
+				Disabled(state.Status == models.StatusExternal)
+			start.Children(func() {
+				ui.Icon(c, lucide.Play()).FontSize(13)
+				ui.Text(c, "启动")
+			})
+			start.OnClick(func() { a.startApp(app.ID) })
 		}
-		ui.Button(c, "").OnClick(func() { a.openEdit(app) }).Children(func() {
-			ui.Icon(c, iconEdit).Width(13).Height(13)
-			ui.Text(c, "编辑").FontSize(12)
+
+		edit := action.Button(c, "", action.ButtonProps{})
+		edit.Children(func() {
+			ui.Icon(c, lucide.Pencil()).FontSize(13)
+			ui.Text(c, "编辑")
 		})
+		edit.OnClick(func() { a.openEdit(app) })
 	})
 }
 
-func (a *App) notice(c *ui.Context, text string, color ui.Color, action func()) {
-	if text == "" {
-		return
+func (a *App) detailNotices(c *ui.Context, app models.AppConfig, state models.ProcessState) {
+	switch {
+	case state.Status == models.StatusExternal:
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			feedback.Alert(c, "端口已被外部进程占用", feedback.AlertProps{
+				Type:        feedback.Warning,
+				Variant:     feedback.Soft,
+				Description: state.Error,
+			}).Grow(1)
+			action.Button(c, "Kill Port", action.ButtonProps{}).
+				OnClick(func() { a.killPort(app) })
+		})
+	case state.Status == models.StatusFailed && state.Error != "":
+		feedback.Alert(c, "进程启动失败", feedback.AlertProps{
+			Type:        feedback.Error,
+			Variant:     feedback.Soft,
+			Description: state.Error,
+			Selectable:  true,
+		})
 	}
-	ui.Row(c).
-		FillWidth().
-		Padding(10, 12).
-		Gap(10).
-		AlignItems(ui.Center).
-		Radius(10).
-		Background(color.Alpha(0.10)).
-		Border(1, color.Alpha(0.30)).Children(func() {
-		ui.Text(c, text).FontSize(12).TextColor(color).Grow(1)
-		if action != nil {
-			ui.Button(c, "Kill Port").TextColor(color).OnClick(action)
-		}
-	})
 }
 
 func (a *App) infoCard(c *ui.Context, app models.AppConfig) {
-	t := c.Theme()
-	ui.Column(c).
+	block := layout.Block(c, layout.BlockProps{Variant: layout.BlockOutlined}).
 		FillWidth().
 		Padding(12).
-		Gap(8).
-		Radius(10).
-		Background(ui.RGBA(139, 124, 246, 0.06)).
-		Border(1, ui.RGBA(139, 124, 246, 0.18)).
-		Children(func() {
-			ui.Text(c, "$ "+app.CommandLine()).
-				Font(monoFont).
-				FontSize(12).
-				TextColor(ui.Hex("#c9c2ff")).
-				Selectable().
-				MaxLines(3)
+		Gap(8)
+	block.Children(func() {
+		display.Text(c, "$ "+app.CommandLine(), display.TextProps{
+			Code:     true,
+			FontSize: 12,
+			Type:     display.TextSecondary,
+			Rows:     2,
+		})
 
-			ui.Row(c).Gap(8).Wrap().Children(func() {
-				infoPill(c, "模式", launchModeText(app), nil)
-				if strings.TrimSpace(app.WorkingDir) != "" {
-					dir := app.WorkingDir
-					infoPill(c, "目录", dir, &pillAction{
-						icon:  iconFolder,
-						label: "打开工作目录",
-						run:   func() { a.openFolder(app) },
-					})
-				}
-				if app.Web.Port > 0 {
-					address := app.WebAddress()
-					infoPill(c, "地址", address, &pillAction{
-						icon:  iconGlobe,
-						label: "打开地址",
-						run:   func() { a.openURL(app) },
-					})
-				}
+		ui.Row(c).Gap(8).Wrap().Children(func() {
+			display.Tag(c, launchModeText(app), display.TagProps{
+				Variant: display.TagOutlined,
+				Color:   display.TagGray,
+				Size:    theme.Small,
+				Icon:    lucide.Terminal(),
 			})
-
-			if len(app.Files) > 0 {
-				ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "关联文件").FontSize(10).TextColor(t.TextMuted)
-					for _, file := range app.Files {
-						path := file
-						infoPill(c, "文件", filepath.Base(path), &pillAction{
-							icon:  iconFile,
-							label: path,
-							run:   func() { a.openFile(path) },
-						})
-					}
-				})
+			if strings.TrimSpace(app.WorkingDir) != "" {
+				a.infoTag(c, "目录", app.WorkingDir, lucide.FolderOpen(), func() { a.openFolder(app) })
+			}
+			if app.Web.Port > 0 {
+				a.infoTag(c, "地址", app.WebAddress(), lucide.Globe(), func() { a.openURL(app) })
 			}
 		})
-}
 
-type pillAction struct {
-	icon  *ui.SVG
-	label string
-	run   func()
-}
-
-func infoPill(c *ui.Context, label, value string, action *pillAction) {
-	t := c.Theme()
-	ui.Box(c).
-		Padding(3, 8).
-		Radius(8).
-		Border(1, colorBorder).
-		Background(ui.RGBA(255, 255, 255, 0.03)).
-		Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(10).TextColor(t.TextMuted)
-				ui.Text(c, value).FontSize(11).MaxLines(1).MaxWidth(340).TextColor(t.Text)
-				if action != nil {
-					smallIconButton(c, action.icon, action.label, action.run)
+		if len(app.Files) > 0 {
+			ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+				display.Text(c, "关联文件", display.TextProps{Type: display.TextSecondary, FontSize: 12})
+				for _, file := range app.Files {
+					path := file
+					a.infoTag(c, "文件", path, lucide.FileText(), func() { a.openFile(path) })
 				}
 			})
-		})
+		}
+	})
 }
 
-func smallIconButton(c *ui.Context, icon *ui.SVG, label string, run func()) {
-	ui.Button(c, "").Label(label).Tooltip(label).
-		Width(20).Height(20).Padding(0).
-		Background(ui.Transparent).
-		OnClick(run).
-		Children(func() { ui.Icon(c, icon).Width(12).Height(12) })
+func (a *App) infoTag(c *ui.Context, label, value string, icon *ui.SVG, run func()) {
+	ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+		display.Tag(c, label+" · "+value, display.TagProps{
+			Variant: display.TagOutlined,
+			Color:   display.TagGray,
+			Size:    theme.Small,
+		}).MaxWidth(420).MaxLines(1)
+		action.ActionIcon(c, icon, action.ActionIconProps{
+			Size:  theme.Small,
+			Title: "打开" + label,
+		}).OnClick(run)
+	})
 }
 
 func launchModeText(app models.AppConfig) string {

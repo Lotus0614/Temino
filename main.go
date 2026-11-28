@@ -80,7 +80,8 @@ func main() {
 			StateKey:          "main",
 			TitleBarStyle:     mygo.TitleBarHidden,
 			HideWindowButtons: true,
-			BackgroundColor:   "#090b12",
+			Vibrancy:          mygo.VibrancySidebar,
+			BackgroundColor:   "light-dark(#f8f8f8, #000000)",
 			Hidden:            hidden,
 			Content:           ui.View(temino.View),
 		})
