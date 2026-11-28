@@ -73,12 +73,14 @@ go tool mygo vet .      # MyGo 的构建期检查
 go tool mygo build      # 打包（安装包、图标等）
 ```
 
-直接构建单文件：
+直接构建单文件（Windows 需要 `-H=windowsgui`，否则会带一个控制台窗口）：
 
 ```bash
-go build -o build/temino.exe .
+go build -ldflags "-H=windowsgui" -o build/temino.exe .
 ./build/temino.exe --hidden   # 静默启动到托盘
 ```
+
+macOS / Linux 不需要这个链接参数。`go tool mygo dev` 为了显示开发日志会保留控制台，属于正常现象；发布用的 `go tool mygo build` 本身就会加上 GUI 子系统。
 
 ## 代码结构
 

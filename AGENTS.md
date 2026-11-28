@@ -9,7 +9,7 @@ go tool mygo dev        # run with live reload
 go test ./...           # unit, view (ui.Tester) and real-process tests
 go vet ./...
 go tool mygo vet .      # MyGo-specific build checks
-go build -o build/temino.exe .
+go build -ldflags "-H=windowsgui" -o build/temino.exe .   # Windows GUI app, no console
 ```
 
 Cross-compile check (both must stay green):
