@@ -82,5 +82,17 @@ func TestRenderScreenshot(t *testing.T) {
 	if err := png.Encode(modalFile, tt2.Image()); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("wrote %s and %s", target, modalPath)
+
+	a.closeEditor()
+	tt3 := ui.NewTester(a.View, 900, 600)
+	narrowPath := filepath.Join(filepath.Dir(target), "screen-narrow.png")
+	narrowFile, err := os.Create(narrowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer narrowFile.Close()
+	if err := png.Encode(narrowFile, tt3.Image()); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("wrote %s, %s and %s", target, modalPath, narrowPath)
 }

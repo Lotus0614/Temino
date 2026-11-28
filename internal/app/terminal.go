@@ -10,10 +10,18 @@ import (
 
 func (a *App) terminal(c *ui.Context, app models.AppConfig, state models.ProcessState) {
 	t := c.Theme()
+	width, _ := c.Size()
+	available := width - a.sidebarWidth - 41
+	compact := available < 720
+	searchWidth := float32(300)
+	if compact {
+		searchWidth = 220
+	}
+
 	ui.Column(c).Grow(1).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			if ui.SearchField(c, &a.search).
-				Width(300).
+				Width(searchWidth).
 				Label("搜索终端输出").
 				Placeholder("搜索终端输出").
 				Changed() {
@@ -37,12 +45,14 @@ func (a *App) terminal(c *ui.Context, app models.AppConfig, state models.Process
 			})
 
 			auto := a.autoScroll
-			ui.Switch(c, &auto)
+			ui.Switch(c, &auto).Tooltip("自动滚动")
 			a.autoScroll = auto
-			ui.Text(c, "自动滚动").FontSize(11).TextColor(t.TextMuted)
+			if !compact {
+				ui.Text(c, "自动滚动").FontSize(11).TextColor(t.TextMuted)
+			}
 
 			logging := app.Logging
-			saveLogs := ui.Switch(c, &logging)
+			saveLogs := ui.Switch(c, &logging).Tooltip("保存日志")
 			if saveLogs.Changed() && logging != app.Logging {
 				for i := range a.apps {
 					if a.apps[i].ID == app.ID {
@@ -52,7 +62,9 @@ func (a *App) terminal(c *ui.Context, app models.AppConfig, state models.Process
 				}
 				a.toggleLogging(app.ID, logging)
 			}
-			ui.Text(c, "保存日志").FontSize(11).TextColor(t.TextMuted)
+			if !compact {
+				ui.Text(c, "保存日志").FontSize(11).TextColor(t.TextMuted)
+			}
 		})
 
 		a.logView(c, state)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -185,6 +186,33 @@ func TestComposeDraftRejectsBadInput(t *testing.T) {
 	a.draftEnv = "NO_EQUALS"
 	if _, err := a.composeDraft(); err == nil {
 		t.Error("bad env accepted")
+	}
+}
+
+func TestManyLogsStayBoundedAndRender(t *testing.T) {
+	a := newTestApp(t)
+	app := demoApp()
+	a.apps = []models.AppConfig{app}
+	a.states = a.mgr.States(a.apps)
+	a.selectApp(app.ID, true)
+
+	for i := 0; i < maxLogRows+250; i++ {
+		a.appendLogs([]models.LogEntry{{
+			Sequence: uint64(i + 1),
+			Stream:   models.StreamStdout,
+			Text:     "12:00:00 INFO line " + strconv.Itoa(i),
+		}})
+	}
+	if len(a.rows) != maxLogRows {
+		t.Fatalf("rows = %d, want %d", len(a.rows), maxLogRows)
+	}
+	if len(a.visible) != maxLogRows {
+		t.Fatalf("visible = %d", len(a.visible))
+	}
+	// Rendering builds only the rows in view, so 10k lines stay cheap.
+	tt := ui.NewTester(a.View, 1200, 800)
+	if !tt.HasText("line 10249") {
+		t.Errorf("last line is not in view")
 	}
 }
 

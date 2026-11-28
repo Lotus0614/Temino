@@ -21,6 +21,11 @@ func (a *App) editorModal(c *ui.Context) {
 	if a.indexOf(a.draft.ID) >= 0 {
 		title = "编辑应用"
 	}
+	_, height := c.Size()
+	maxFormHeight := height - 230
+	if maxFormHeight < 240 {
+		maxFormHeight = 240
+	}
 
 	ui.Modal(c, &a.editing, func() {
 		ui.Column(c).
@@ -37,7 +42,7 @@ func (a *App) editorModal(c *ui.Context) {
 					a.errorBox(c, a.draftErr)
 				}
 
-				ui.Scroll(c).MaxHeight(520).Children(func() {
+				ui.Scroll(c).MaxHeight(maxFormHeight).Children(func() {
 					ui.Column(c).Gap(12).Children(func() {
 						a.editorFields(c)
 					})

@@ -3,9 +3,13 @@
 package proc
 
 import (
+	"fmt"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -128,6 +132,45 @@ func TestStopTerminatesARunningApp(t *testing.T) {
 	}
 	if manager.Running(app.ID) {
 		t.Error("app is still marked running")
+	}
+}
+
+func TestKillPortEndsTheListener(t *testing.T) {
+	manager, _ := testManager(t)
+
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := probe.Addr().(*net.TCPAddr).Port
+	_ = probe.Close()
+
+	script := fmt.Sprintf(
+		`$l=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,%d); $l.Start(); Start-Sleep -Seconds 60`,
+		port)
+	listener := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	listener.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if err := listener.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = listener.Process.Kill()
+		_, _ = listener.Process.Wait()
+	}()
+
+	if !waitFor(t, 15*time.Second, func() bool { return isPortOpen("127.0.0.1", port) }) {
+		t.Fatal("listener never started")
+	}
+
+	result, err := manager.KillPort(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Success || len(result.PIDs) == 0 {
+		t.Fatalf("kill port result = %#v", result)
+	}
+	if !waitFor(t, 10*time.Second, func() bool { return !isPortOpen("127.0.0.1", port) }) {
+		t.Errorf("port %d still accepts connections", port)
 	}
 }
 

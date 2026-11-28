@@ -288,16 +288,20 @@ func (m *Manager) Stop(id string) error {
 		return errors.New("外部进程不能通过普通停止操作终止，请使用“Kill Port”")
 	}
 	ap, ok := m.active[id]
-	m.mu.Unlock()
 	if !ok {
+		m.mu.Unlock()
 		return fmt.Errorf("应用 %s 未运行", id)
 	}
-	if hasState {
+	// Mark stopping under the same lock, so a process that exits right now
+	// cannot have its Exited state overwritten afterwards.
+	if hasState && (state.Status == models.StatusRunning || state.Status == models.StatusStarting) {
 		state.Status = models.StatusStopping
-		m.setState(state)
+		m.states[id] = state
 	}
-	err := ap.tree.terminate(stopGrace)
-	if err != nil {
+	m.mu.Unlock()
+	m.notify()
+
+	if err := ap.tree.terminate(stopGrace); err != nil {
 		return fmt.Errorf("停止失败: %w", err)
 	}
 	return nil
