@@ -1,8 +1,13 @@
 {
   "name": "Temino",
-  "identifier": "dev.temino.app",
+  "identifier": "dev.temino.desktop",
   "version": "0.1.0",
   "out": "build",
+  "windows": {
+    "displayName": "Temino",
+    "installDirName": "Temino",
+    "installerInclude": "installer/installer.nsh"
+  },
   "ios": { "minimumSystemVersion": "17.0" },
   "android": { "minSdk": 26 }
 }

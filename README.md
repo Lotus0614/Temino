@@ -82,6 +82,31 @@ go build -ldflags "-H=windowsgui" -o build/temino.exe .
 
 macOS / Linux 不需要这个链接参数。`go tool mygo dev` 为了显示开发日志会保留控制台，属于正常现象；发布用的 `go tool mygo build` 本身就会加上 GUI 子系统。
 
+## 安装包
+
+```bash
+go tool mygo build       # 生成 build/windows-amd64/Temino.exe 和安装包
+go tool mygo build -skip-installer   # 只要 exe
+```
+
+产物：
+
+```
+build/windows-amd64/
+  Temino.exe                       # 单文件程序
+  temino-setup-0.1.0-amd64.exe     # NSIS 安装包（约 4 MB）
+```
+
+安装行为（由 MyGo 的 NSIS 安装器提供）：
+
+- 安装到当前用户：`%LOCALAPPDATA%\Programs\Temino`，不需要管理员权限
+- **开始菜单快捷方式**，可直接在开始菜单搜索到
+- **桌面快捷方式**（`installer/installer.nsh` 里的 hook 保证静默安装也会创建）
+- 设置 → 应用 中显示 `Temino 0.1.0`，带卸载程序
+- 卸载：设置里卸载，或 `Uninstall.exe /S`；会删除桌面/开始菜单快捷方式，保留 `%AppData%\Temino` 用户数据
+
+首次构建时 MyGo 会自动下载 NSIS 3.13 到 `%LOCALAPPDATA%\mygo`。要签名安装包，在 `mygo.json` 里配置 `windows.certificate` 或 `windows.signCommand`。
+
 ## 代码结构
 
 ```

@@ -10,6 +10,7 @@ go test ./...           # unit, view (ui.Tester) and real-process tests
 go vet ./...
 go tool mygo vet .      # MyGo-specific build checks
 go build -ldflags "-H=windowsgui" -o build/temino.exe .   # Windows GUI app, no console
+go tool mygo build      # exe + NSIS installer in build/windows-amd64/
 ```
 
 Cross-compile check (both must stay green):
